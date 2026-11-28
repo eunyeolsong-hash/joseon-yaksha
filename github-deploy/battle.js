@@ -845,7 +845,7 @@ class FanShot { // 김선달 평타: 부채 바람 투사체 (풍압 화살 / �
     c.restore();
   }
 }
-class WindGust { // 만리추풍: wind blast travels forward, pierces, then explodes and pushes enemies away
+class WindGust { // 만리추풍: 바람 화살이 날아가다 적에게 닿는 즉시 폭발(못 맞히면 사거리 끝에서 폭발) — 광역 피해 + 밀쳐냄
   constructor(b, o) {
     this.b = b; this.o = o; this.dir = o.facing; this.x = o.x + this.dir * 50; this.y = o.y - 60; this.t = 0; this.hitT = new Map(); this.done = false; this.exploded = false;
     b.fx.vfx('seondal_crescent', this.x + this.dir * 20, this.y, 170, { flip: this.dir < 0, life: 0.3, s0: 0.8, s1: 1.25 });
@@ -855,12 +855,12 @@ class WindGust { // 만리추풍: wind blast travels forward, pierces, then expl
     if (!this.exploded) {
       this.x += this.dir * 720 * dt;
       const r = { x: this.x - 60, y: this.y - 70, w: 120, h: 120 };
-      for (const e of b.liveBosses()) {
-        if (!rectsOverlap(r, e.rect()) || (this.hitT.get(e) || 0) > this.t) continue;
-        this.hitT.set(e, this.t + 0.16); b.damageBoss(this.o, e, { mult: 0.55, quiet: true });
-      }
-      for (let i = 0; i < 3; i++) b.fx.part(this.x - this.dir * rand(0, 60), this.y + rand(-40, 40), { vx: this.dir * rand(100, 300), vy: rand(-40, 40), life: 0.3, size: 2.5, color: '#bfeaff', shape: 'line', drag: 0.3 });
-      if (this.t > 0.75 || this.x < 40 || this.x > WORLD_W - 40) {
+      const target = b.liveBosses().find(e => rectsOverlap(r, e.rect()));
+      if (target) { // 명중 → 맞은 적 위치에서 즉시 폭발
+        this.x = clamp(target.x - this.dir * 10, 40, WORLD_W - 40);
+        b.damageBoss(this.o, target, { mult: 0.55, quiet: true }); // 직격 피해
+      } else for (let i = 0; i < 3; i++) b.fx.part(this.x - this.dir * rand(0, 60), this.y + rand(-40, 40), { vx: this.dir * rand(100, 300), vy: rand(-40, 40), life: 0.3, size: 2.5, color: '#bfeaff', shape: 'line', drag: 0.3 });
+      if (target || this.t > 0.75 || this.x < 40 || this.x > WORLD_W - 40) {
         this.exploded = true; this.t = 0;
         b.fx.ring(this.x, this.y, 150, '#9fe0ff', 0.45); b.shake(8); Sfx.play('boom');
         b.fx.vfx('seondal_burst', this.x, this.y, 300, { life: 0.55, s0: 0.6, s1: 1.3 });
