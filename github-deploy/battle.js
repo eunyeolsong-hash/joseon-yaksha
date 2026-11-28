@@ -60,11 +60,13 @@ const CHAR_DATA = {
     skill: { name: '용린참', hanja: '龍鱗斬', cd: 6, desc: '전방으로 돌진하며 베기 — 접근전의 시작점' },
     dragonSkill: { name: '용왕의 포효', hanja: '龍王咆哮', cd: 6, desc: '용 형태 전용 — 전방 범위 용의 숨결 다단 히트' },
     ult: { name: '용신강림', hanja: '龍神降臨', desc: '용의 기운을 모두 소모해 15초간 용 형태 — 최대 HP·공격력 증가, 용 발톱·꼬리 평타' },
-    passive: { name: '용혈의 공명', hanja: '龍血共鳴' },
+    passive: { name: '용린의 역습', hanja: '龍鱗의 逆襲' },
   },
 };
 // 심청이 용 형태 (궁극기 「용신강림」) — DRAGON_DUR초 유지. 최대 HP +20% · 공격력 +25%, 평타는 용 발톱, 스킬은 용왕의 포효.
-// 용혈의 공명: 심청이는 일반 궁극기 충전 대신 "용의 기운"을 모은다 — 인간형 평타 적중 +DRAGON_QI.hit, 스킬 적중 +skill, 적 처치 +kill.
+// 궁극기 충전(용의 기운): 심청이는 일반 궁극기 충전 대신 "용의 기운"을 모은다 — 인간형 평타 적중 +DRAGON_QI.hit, 스킬 적중 +skill, 적 처치 +kill.
+// 패시브 「용린의 역습」: 평타·스킬 적중 1회(공격 1번)마다 용린 +1, 5개가 되면 다음 평타에 용린이 전방으로 퍼지며 추가 광역 피해 + 경직 → 용린 초기화.
+const SCALE_MAX = 5, SCALE_MULT = 1.5, SCALE_STAGGER = 0.6;
 const DRAGON_DUR = 15, DRAGON_HP = 1.2, DRAGON_ATK = 1.25;
 const DRAGON_QI = { hit: 4, skill: 12, kill: 30 };
 const DRAGON_COMBO = [ // 용 발톱 · 꼬리 근접 공격 (발톱 → 꼬리 휩쓸기 → 양손 발톱)
@@ -292,6 +294,7 @@ class Player extends Fighter {
     this.inv = 0; this.skillCd = 0; this.ult = 0; this.sealed = 0; this.bound = 0; this.dodgeCd = 0; this.jumps = 0;
     this.dead = false; this.grabTarget = null; this.grabHits = 0; this.ultStage = 0; this.ultHit = null; this.ultTick = 0;
     this.fanStacks = 0;      // 김선달 풍류의 잔상
+    this.scales = 0; this.atkSeq = 0; this.scaleTag = -1; // 심청이 용린의 역습
     this.combatT = 0;        // >0 → stand in the painted battle stance instead of the relaxed side pose
     this.buffAtk = 0; this.buffDef = 0;  // 시너지 버프 (seconds left)
     this.curFrame = null; this.prevFrame = null; this.frameAt = 0;
@@ -334,6 +337,7 @@ class Player extends Fighter {
   startDodge(d) { this.setState('dodge'); this.facing = d; this.vx = d * 640; this.inv = 0.3; this.dodgeCd = 0.55; Sfx.play('dodge'); }
   startAttack(i) {
     const a = this.combo[i];
+    this.atkSeq = (this.atkSeq || 0) + 1; // 공격 1번 = 용린 최대 1개
     this.setState('attack'); this.comboIdx = i; this.queued = false; this.combatT = 2;
     this.vx = this.facing * a.lunge;
     Sfx.play(this.key === 'dongmin' || this.key === 'simcheong' ? 'slash' : 'swing');
@@ -382,6 +386,14 @@ class Player extends Fighter {
   doAttackHit(a) {
     const b = this.b, fx = b.fx, cy = this.y - this.h * 0.55, x = this.x + this.facing * 40;
     let mult = a.mult, range = a.range, pierce = false;
+    if (this.key === 'simcheong' && this.scales >= SCALE_MAX) { // 용린의 역습: 쌓인 용린 5개가 전방으로 퍼져 나간다
+      this.scales = 0; this.scaleTag = this.atkSeq; // 발동한 공격 자체로는 다시 쌓이지 않음
+      b.zones.push(new ScaleWave(b, this));
+      fx.text(this.x, this.y - this.h - 34, '용린의 역습!', '#e0b8ff', 19);
+      fx.flash(this.x + this.facing * 50, cy, 60, 'rgba(200,140,255,0.9)', this.facing, { life: 0.2, spikes: 9, cone: 0.9 });
+      fx.ring(this.x + this.facing * 40, cy, 70, '#d9a8ff', 0.3);
+      b.skillCard(this.key, 'passive', this.d.passive.name); b.shake(4); Sfx.play('crit');
+    }
     if (this.key === 'seondal' && this.fanStacks >= 5) { // 풍류의 잔상: 5타 적중마다 다음 공격 강화(관통 + 추가 피해)
       this.fanStacks = 0; mult *= 1.6; range += 90; pierce = true;
       fx.text(this.x, this.y - this.h - 34, '풍류의 잔상!', '#9fe0ff', 18);
@@ -475,6 +487,7 @@ class Player extends Fighter {
       this.b.tryAssist(); return;
     }
     const sk = this.skillInfo;
+    this.atkSeq = (this.atkSeq || 0) + 1;
     this.skillCd = sk.cd; this.combatT = 2.5;
     this.b.fx.text(this.x, this.y - this.h - 34, sk.name, this.dragon ? '#d9a8ff' : STYLES[this.key].aura, 20);
     this.b.skillCard(this.key, 'active', sk.name);
@@ -646,6 +659,11 @@ class Player extends Fighter {
     if (!this.dead && b.player === this) { b.fx.text(this.x, this.y - this.h - 30, '용 형태 해제 — 인간형 복귀', '#c9a6ff', 16); b.fx.ring(this.x, this.y - 60, 80, '#b57cff', 0.4); }
   }
   get combo() { return this.dragon ? DRAGON_COMBO : this.d.combo; }
+  addScale() { // 용린 축적 — 공격 한 번(atkSeq)당 1개, 최대 5개
+    if (this.scales >= SCALE_MAX || this.scaleTag === this.atkSeq) return;
+    this.scaleTag = this.atkSeq; this.scales = (this.scales || 0) + 1;
+    if (this.scales >= SCALE_MAX) { this.b.fx.text(this.x, this.y - this.h - 44, '용린 5 — 다음 평타 강화!', '#e0b8ff', 16); Sfx.play('water'); }
+  }
   get skillInfo() { return this.dragon ? this.d.dragonSkill : this.d.skill; }
   spriteFrame(t) {
     const s = this.state, dr = this.dragon, F = dr ? DRAGON_FRAMES : this.d.frames;
@@ -706,6 +724,7 @@ class Player extends Fighter {
     }
     drawFighter(c, this.key, this.x, this.y, this.facing, this.pose(t));
     if (this.dead) return;
+    if (this.key === 'simcheong' && this.scales > 0) drawScaleOrbit(c, this.x, this.y - this.h * 0.55, this.scales, t);
     if (this.sealed > 0) { // 봉인 부적
       c.save(); c.translate(this.x + 22, this.y - this.h - 20); c.rotate(Math.sin(t * 4) * 0.15);
       c.fillStyle = '#f2d36b'; c.fillRect(-8, -13, 16, 26);
@@ -889,6 +908,50 @@ class FanVortex { // 천풍만리: 회오리가 적을 끌어당겨 지속 피�
       const yy = this.y - i * 26, rw = 40 + i * 14, ph = this.t * 9 + i * 0.7;
       c.strokeStyle = `rgba(${170 + i * 8},${225 + i * 3},255,${0.7 - i * 0.05})`; c.lineWidth = 4;
       c.beginPath(); c.ellipse(this.x + Math.sin(ph) * 8, yy, rw, 9 + i, 0, ph, ph + 4.6); c.stroke();
+    }
+    c.restore();
+  }
+}
+function drawShard(c, x, y, r, rot, col, a) { // 용의 비늘 한 장 (마름모 + 흰 심)
+  c.save(); c.translate(x, y); c.rotate(rot);
+  c.globalAlpha = a * 0.35; c.fillStyle = col; c.beginPath(); c.ellipse(0, 0, r * 1.9, r * 1.3, 0, 0, 6.28); c.fill();
+  c.globalAlpha = a; c.beginPath(); c.moveTo(0, -r); c.lineTo(r * 0.7, 0); c.lineTo(0, r); c.lineTo(-r * 0.7, 0); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.globalAlpha = a * 0.9; c.beginPath(); c.moveTo(0, -r * 0.6); c.lineTo(r * 0.22, 0); c.lineTo(0, r * 0.6); c.lineTo(-r * 0.22, 0); c.closePath(); c.fill();
+  c.restore();
+}
+function drawScaleOrbit(c, x, y, n, t) { // 심청이 주위를 도는 용린 (개수 = 축적량, 5개면 밝게 맥동)
+  const full = n >= SCALE_MAX, pulse = full ? 0.75 + Math.sin(t * 10) * 0.25 : 0.7;
+  c.save(); c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const a = t * 2.2 + i * Math.PI * 2 / SCALE_MAX;
+    drawShard(c, x + Math.cos(a) * 40, y + Math.sin(a) * 14 - 6, full ? 7 : 5.5, a, ['#d9a8ff', '#ff8ad0', '#8ae0ff'][i % 3], pulse);
+  }
+  c.restore();
+}
+class ScaleWave { // 용린의 역습: 용의 비늘이 전방 부채꼴로 퍼져 추가 광역 피해 + 경직
+  constructor(b, o) {
+    this.b = b; this.o = o; this.dir = o.facing; this.x0 = o.x + this.dir * 36; this.y = o.y - o.h * 0.55; this.t = 0; this.done = false; this.hit = new Set();
+    this.shards = Array.from({ length: 20 }, (_, i) => ({ a: rand(-0.6, 0.6), sp: rand(650, 950), r: rand(6, 11), rot: rand(0, 6), spin: rand(-12, 12), c: ['#d9a8ff', '#ff8ad0', '#8ae0ff'][i % 3] }));
+  }
+  update(dt) {
+    const b = this.b; this.t += dt;
+    const reach = Math.min(320, this.t * 900), x1 = this.x0 + this.dir * reach, sp = 40 + reach * 0.4;
+    const r = { x: Math.min(this.x0, x1) - 15, y: this.y - sp, w: reach + 30, h: sp * 2 };
+    for (const e of b.liveBosses()) {
+      if (this.hit.has(e) || !rectsOverlap(r, e.rect())) continue;
+      this.hit.add(e);
+      b.damageBoss(this.o, e, { mult: SCALE_MULT, push: 180, stun: SCALE_STAGGER, scaleWave: true });
+      b.fx.flash(e.x, e.y - e.h * 0.55, 50, 'rgba(200,140,255,0.9)', this.dir, { life: 0.18 });
+      b.fx.text(e.x, e.y - e.h - 40, '경직', '#e0c0ff', 15);
+    }
+    if (this.t > 0.45) this.done = true;
+  }
+  draw(c) {
+    const k = this.t < 0.33 ? 1 : Math.max(0, 1 - (this.t - 0.33) / 0.12);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    for (const s of this.shards) {
+      const d = Math.min(s.sp * this.t, 340);
+      drawShard(c, this.x0 + this.dir * Math.cos(s.a) * d, this.y + Math.sin(s.a) * d, s.r, s.rot + s.spin * this.t, s.c, k);
     }
     c.restore();
   }
@@ -1481,7 +1544,8 @@ class Battle {
     if (!o.quiet || Math.random() < 0.3) this.fx.impact(cx + rand(-10, 10), cy + rand(-15, 15), crit ? '#ffe066' : '#ffffff');
     if (o.basic) this.basicHitFx(src, e, cx, cy, !!o.fin, crit);
     if (!o.quiet) { this.hitstop = Math.max(this.hitstop, crit ? 0.07 : 0.035); this.shake(crit ? 6 : 3); Sfx.play(crit ? 'crit' : 'hit'); }
-    if (src.key === 'simcheong') { // 용혈의 공명: 인간형 평타·스킬 적중으로 용의 기운 축적 (용 형태 중엔 축적 없음)
+    if (src.key === 'simcheong' && (o.basic || o.skillHit) && !o.scaleWave) src.addScale(); // 용린의 역습: 용린 축적
+    if (src.key === 'simcheong') { // 궁극기 충전: 인간형 평타·스킬 적중으로 용의 기운 축적 (용 형태 중엔 축적 없음)
       if (!src.dragon && (o.basic || o.skillHit)) this.addQi(src, o.skillHit ? DRAGON_QI.skill : DRAGON_QI.hit);
     } else src.ult = Math.min(100, src.ult + dmg / 14);
     if (!this.synergy) this.addSyn(dmg / 15);
@@ -1559,14 +1623,14 @@ class Battle {
     this.fx.text(nxt.x, nxt.y - nxt.h - 30, nxt.d.name + ' 교대!', STYLES[nxt.key].aura, 18);
     Sfx.play('tag');
   }
-  // 용혈의 공명 — 용의 기운 축적. 가득 차면 궁극기 「용신강림」 해금.
+  // 용의 기운 축적(심청이 궁극기 충전). 가득 차면 궁극기 「용신강림」 해금.
   addQi(p, v) {
     if (p.ult >= 100) return;
     p.ult = Math.min(100, p.ult + v);
     if (p.ult >= 100) {
       this.fx.vfx('simcheong_regen', p.x, p.y + 6, 200, { ay: 0.96, life: 0.9, s0: 0.6, s1: 1.3 });
       this.fx.text(p.x, p.y - p.h - 44, '용의 기운 가득 — 용신강림!', '#ff9ad8', 19, 1.4);
-      this.skillCard(p.key, 'passive', p.d.passive.name);
+      this.skillCard(p.key, 'ult', p.d.ult.name);
       Sfx.play('water');
     }
   }
@@ -1646,7 +1710,7 @@ class Battle {
     } else if (this.phase === 2) {
       if (d.hp <= 0 && !d.subdued) {
         d.subdued = true; d.go('down');
-        for (const q of this.party) if (q.key === 'simcheong' && !q.dead && !q.dragon) this.addQi(q, DRAGON_QI.kill); // 용혈의 공명: 적 처치
+        for (const q of this.party) if (q.key === 'simcheong' && !q.dead && !q.dragon) this.addQi(q, DRAGON_QI.kill); // 용의 기운: 적 처치
         if (this.beam) { this.beam = null; if (h.alive) h.go('idle'); }
         this.banner('달님 제압!', '막야가 손에서 떨어졌다', '#b98cff', 1.6);
         this.phase3T = 1.7;
@@ -1925,7 +1989,7 @@ class Battle {
     if (p.key === 'hocheol' && o.key === 'dongmin' && !o.dead) chip(this.assistCd > 0 ? `파마해체 대기 ${Math.ceil(this.assistCd)}s` : '파마해체 준비', this.assistCd > 0 ? '#3a3a48' : '#a8242c');
     if (p.key === 'seondal') chip(`풍류의 잔상 ${p.fanStacks}/5`, p.fanStacks >= 5 ? '#2a7ab8' : '#2a3048');
     if (p.dragon) chip(`용 형태 ${Math.ceil(p.dragonT)}s — 발톱·꼬리 · 용왕의 포효`, '#6a2cc0');
-    else if (p.key === 'simcheong') chip(`용혈의 공명 — 용의 기운 ${Math.floor(p.ult)}%`, p.ult >= 100 ? '#a0306a' : '#3a2040');
+    if (p.key === 'simcheong') chip(p.scales >= SCALE_MAX ? '용린의 역습 — 다음 평타 강화!' : `용린의 역습 ${p.scales}/${SCALE_MAX}`, p.scales >= SCALE_MAX ? '#8a3ad0' : '#3a2040');
     if (p.key === 'dongmin') { const tier = Math.max(0, ...this.bosses.map(e => Math.min(10, Math.floor(e.dmHits / 10)))); chip(`해체 본능 +${tier * 3}%`, tier >= 10 ? '#a8242c' : '#3a2030'); }
     if (p.buffAtk > 0 || p.buffDef > 0) chip('시너지 버프', '#8a5a1a');
     // bosses (top-right)
