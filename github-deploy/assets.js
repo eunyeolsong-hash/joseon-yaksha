@@ -147,7 +147,7 @@ const ANIMS = {
 for (const [k, a] of Object.entries(ANIMS)) for (let i = 0; i < a.n; i++) SPRITES[`${k}_${i}`] = { s: a.s, f: a.f != null ? a.f : 1 };
 function animFrame(name, t) { const a = ANIMS[name]; return a ? `${name}_${Math.floor(t * a.fps) % a.n}` : null; }
 
-const BUSTS = { dongmin: 1.0, hocheol: 1.04, seondal: 1.0, simcheong: 0.95, haenim: 1.0, dalnim: 0.95, shadow: 0.9 };
+const BUSTS = { dongmin: 1.0, hocheol: 1.04, seondal: 1.0, simcheong: 0.95, haenim: 1.0, dalnim: 0.95, shadow: 0.9, mole: 1.0 };
 
 // Skill VFX cut out of 「캐릭터 스킬 VFX 에셋 시트」 (5 sheets × 5 effects, checkerboard keyed to alpha).
 // File = 'vfx_<name>.webp'. Comments name the doc entry each one illustrates.

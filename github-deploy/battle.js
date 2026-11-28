@@ -1200,15 +1200,29 @@ class Haenim extends Boss { // 간장(파사검): fast melee + 연속 참격
         if (adx < 80) this.go('atkWind');
         else if (this.st > 1.6) { this.go('idle'); this.decide = 0.1; }
         break;
-      case 'atkWind': this.vx = 0; if (this.st >= (fr ? 0.17 : 0.32)) this.go('atk'); break;
+      case 'atkWind': // 간장에 불꽃이 모인다 — 공격 예고
+        this.vx = 0;
+        if (Math.random() < dt * 40) { const a = rand(0, 6.28), r = rand(26, 46), gx = this.x + this.facing * 30, gy = this.y - 74;
+          b.fx.part(gx + Math.cos(a) * r, gy + Math.sin(a) * r, { vx: -Math.cos(a) * r * 4, vy: -Math.sin(a) * r * 4, life: 0.22, size: rand(2, 3.5), color: Math.random() < 0.5 ? '#ffb040' : '#ff5a2a', drag: 0.05 }); }
+        if (this.st > 0.08 && !this.glint) { this.glint = true; b.fx.flash(this.x + this.facing * 34, this.y - 86, 22, 'rgba(255,150,60,0.9)', this.facing, { life: 0.18, spikes: 4, cone: 3 }); }
+        if (this.st >= (fr ? 0.17 : 0.32)) { this.glint = false; this.go('atk'); }
+        break;
       case 'atk': {
         this.vx = this.st < 0.08 ? this.facing * 120 : 0;
         const times = [0.04, 0.3];
         if (this.hits < 2 && this.st >= times[this.hits]) {
           this.hits++;
-          b.fx.slash(this.x + this.facing * 42, this.y - 66, this.facing, 58, this.hits === 2, '#ff5a3a');
+          // 간장 화염 참격: 불꽃 검기 궤적 + 그린 참격 VFX + 불티 (2타째는 올려베기)
+          const F = this.facing, up = this.hits === 2, cy = this.y - 66;
+          b.fx.swing(this.x + F * 16, cy, F, { r: fr ? 84 : 72, color: '#ff4a1a', core: '#fff0c0', thick: fr ? 22 : 18, tilt: up ? 0.2 : -0.1, flipY: up, life: 0.26 });
+          b.fx.swing(this.x + F * 12, cy + (up ? -6 : 6), F, { r: fr ? 66 : 56, color: '#ffb040', core: '#ffffff', thick: 8, tilt: up ? 0.5 : -0.35, flipY: up, life: 0.22, sweep: 0.45 });
+          b.fx.vfx('boss_ganjang', this.x + F * 78, cy + (up ? -8 : 6), fr ? 210 : 170, { flip: F < 0, sy: up ? -0.8 : 0.8, life: 0.26, s0: 0.7, s1: 1.1, add: true, fin: 0.03 });
+          for (let i = 0; i < (fr ? 12 : 8); i++) b.fx.part(this.x + F * rand(30, 110), cy + rand(-30, 30), { vx: F * rand(120, 320), vy: rand(-200, -40), life: rand(0.3, 0.55), size: rand(2, 4), color: i % 3 ? '#ff8a30' : '#ffe08a', grav: 300, drag: 0.3 });
           Sfx.play('slash');
-          if (rectsOverlap(this.frontRect(100, 80, -12), p.rect())) b.hitPlayer(Math.round(50 * this.atkMult), { from: this.x, seal: true });
+          if (rectsOverlap(this.frontRect(100, 80, -12), p.rect())) {
+            const r = b.hitPlayer(Math.round(50 * this.atkMult), { from: this.x, seal: true });
+            if (r !== 'inv' && r !== 'dodged') { b.fx.flash(p.x, p.y - p.h * 0.55, 46, 'rgba(255,110,40,0.9)', -F, { life: 0.18, cone: 1.4 }); b.fx.smoke(p.x, p.y - p.h * 0.55, 3, 'rgba(255,120,40,0.35)', 14); }
+          }
         }
         if (this.st >= 0.62) { this.go('idle'); this.decide = fr ? 0.12 : 0.55; }
         break;
@@ -1661,6 +1675,7 @@ class Battle {
     this.real += dt;
     if (this.paused) { this.updatePause(); return; }
     if (Input.pressed('pause') || Input.tapCircle(936, 28, 24)) { this.pause(); return; }
+    if (Input.tapCircle(936, 72, 20)) Sfx.toggleMusic(); // 음악만 끄기
     if (this.bannerObj) { this.bannerObj.t += dt; if (this.bannerObj.t > this.bannerObj.dur) this.bannerObj = null; }
     if (this.cine) { this.cine.t += dt; if (this.cine.t > 1.1) this.cine = null; }
     // 심청이 변신 타이머: 실제 시간 기준(컷인·슬로모션·히트스톱과 무관), 출전/교대 대기 상관없이 프레임당 1회 → 발동 후 정확히 15초에 복귀. 일시정지 중엔 멈춤.
@@ -1708,6 +1723,7 @@ class Battle {
     else if (Input.tapIn(bx, 258, 260, 48)) Flow.battle(this.party.map(p => p.key));
     else if (Input.tapIn(bx, 316, 260, 48)) Flow.map();
     else if (Input.tapIn(bx, 374, 260, 48)) Sfx.toggle();
+    else if (Input.tapIn(bx, 432, 260, 48)) Sfx.toggleMusic();
   }
 
   // ---- render ----
@@ -1937,6 +1953,7 @@ class Battle {
     // pause (그림 10-1 top-right)
     c.fillStyle = 'rgba(10,6,16,0.75)'; circle(c, 936, 28, 19); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 2; c.stroke();
     c.fillStyle = '#fff'; c.fillRect(929, 19, 5, 18); c.fillRect(938, 19, 5, 18);
+    drawMusicButton(c, 936, 72);
     // hint
     if (this.state === 'fight' && this.hintT > 0) {
       c.globalAlpha = Math.min(1, this.hintT);
@@ -1950,7 +1967,7 @@ class Battle {
     }
     if (!Input.touch) {
       c.font = `500 11px ${SANS}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      outlinedText(c, '←→ 이동 · Space/↑ 점프 · ↓+점프 내려가기 · J 공격 · K 스킬 · U 궁극기 · O 합동기 · L/Shift 회피 · Q 교대 · M 소리 · Esc 일시정지', W / 2, H - 10, 'rgba(255,255,255,0.7)', 'rgba(0,0,0,0.6)', 3);
+      outlinedText(c, '←→ 이동 · Space/↑ 점프 · ↓+점프 내려가기 · J 공격 · K 스킬 · U 궁극기 · O 합동기 · L/Shift 회피 · Q 교대 · M 소리 · N 음악 · Esc 일시정지', W / 2, H - 10, 'rgba(255,255,255,0.7)', 'rgba(0,0,0,0.6)', 3);
     }
     c.restore();
   }
@@ -2078,7 +2095,8 @@ class Battle {
     UI.button(c, bx, 258, 260, 48, '처음부터 다시');
     UI.button(c, bx, 316, 260, 48, '월드맵으로');
     UI.button(c, bx, 374, 260, 48, Sfx.muted ? '🔇 소리 켜기 [M]' : '🔊 소리 끄기 [M]');
+    UI.button(c, bx, 432, 260, 48, Sfx.musicMuted ? '♪ 음악 켜기 [N]' : '♪ 음악만 끄기 [N]');
     c.font = `500 13px ${SANS}`; c.fillStyle = '#bdb3a0';
-    c.fillText('최호철의 연기·심청이의 용기 기술은 절반만 통한다. 합동기 게이지가 차면 [O] / 합동기 버튼!', W / 2, 452);
+    c.fillText('최호철의 연기·심청이의 용기 기술은 절반만 통한다. 합동기 게이지가 차면 [O] / 합동기 버튼!', W / 2, 506);
   }
 }

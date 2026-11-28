@@ -91,6 +91,7 @@ const Sfx = (() => {
   // (The old square/sawtooth tones and the long beam-charge drone sounded harsh.)
   let ac = null, master = null, noiseBuf = null, musicOut = null;
   let muted = Save.get('muted', false);
+  let musicMuted = Save.get('musicMuted', false); // 배경음악만 끄기 (효과음은 유지)
   const last = {};
   function unlock() {
     if (!ac) {
@@ -100,7 +101,7 @@ const Sfx = (() => {
         comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
         master = ac.createGain(); master.gain.value = muted ? 0 : 0.5;
         master.connect(comp); comp.connect(ac.destination);
-        musicOut = ac.createGain(); musicOut.gain.value = 0.75; musicOut.connect(master); // BGM bus (music.js) — muted with everything else
+        musicOut = ac.createGain(); musicOut.gain.value = musicMuted ? 0 : 0.75; musicOut.connect(master); // BGM bus (music.js) — 전체 소리 끄기에도, 음악만 끄기에도 반응
         noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
         const d = noiseBuf.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -167,6 +168,8 @@ const Sfx = (() => {
       try { if (P[n]) P[n](); } catch (e) { /* ignore */ }
     },
     get muted() { return muted; },
+    get musicMuted() { return musicMuted; },
+    toggleMusic() { musicMuted = !musicMuted; Save.set('musicMuted', musicMuted); if (musicOut) musicOut.gain.setTargetAtTime(musicMuted ? 0 : 0.75, ac.currentTime, 0.05); this.play('ui'); return musicMuted; },
     toggle() { muted = !muted; Save.set('muted', muted); if (master) master.gain.value = muted ? 0 : 0.5; if (!muted) this.play('ui'); return muted; },
   };
 })();
@@ -176,7 +179,7 @@ const Input = (() => {
   const KEYMAP = {
     ArrowLeft: ['left'], KeyA: ['left'], ArrowRight: ['right'], KeyD: ['right'],
     ArrowDown: ['down'], KeyS: ['down'], ArrowUp: ['jump', 'up'], KeyW: ['jump', 'up'],
-    Space: ['jump', 'confirm'], KeyJ: ['attack'], KeyK: ['skill'], KeyU: ['ult'], KeyI: ['ult'], KeyO: ['synergy'], KeyY: ['synergy'], KeyM: ['mute'],
+    Space: ['jump', 'confirm'], KeyJ: ['attack'], KeyK: ['skill'], KeyU: ['ult'], KeyI: ['ult'], KeyO: ['synergy'], KeyY: ['synergy'], KeyM: ['mute'], KeyN: ['music'],
     KeyL: ['dodge'], ShiftLeft: ['dodge'], ShiftRight: ['dodge'], KeyQ: ['tag'], Tab: ['tag'],
     Enter: ['confirm'], NumpadEnter: ['confirm'], Escape: ['pause'], KeyP: ['pause'],
   };
@@ -262,3 +265,17 @@ const UI = {
     c.restore();
   },
 };
+
+// 음악만 끄기 버튼 (♪, 꺼지면 사선) — 타이틀 · 전투 HUD에서 공통으로 쓴다
+function drawMusicButton(c, x, y) {
+  c.save();
+  c.fillStyle = 'rgba(10,6,16,0.75)'; circle(c, x, y, 18); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 2; c.stroke();
+  const off = Sfx.musicMuted;
+  c.globalAlpha = off ? 0.55 : 1; c.fillStyle = '#fff'; c.strokeStyle = '#fff'; c.lineWidth = 2;
+  c.beginPath(); c.ellipse(x - 5, y + 6, 4, 3, -0.4, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(x + 6, y + 3, 4, 3, -0.4, 0, Math.PI * 2); c.fill();
+  seg(c, x - 1.5, y + 5, x - 1.5, y - 8); seg(c, x + 9.5, y + 2, x + 9.5, y - 11);
+  c.lineWidth = 3; seg(c, x - 1.5, y - 8, x + 9.5, y - 11);
+  if (off) { c.globalAlpha = 1; c.strokeStyle = '#ff5a6a'; c.lineWidth = 2.6; seg(c, x - 11, y - 11, x + 11, y + 11); }
+  c.restore();
+}

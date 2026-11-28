@@ -15,7 +15,7 @@ const SPEAKERS = {
   haenim: { name: '해님', col: '#ff7a4a', bust: 'haenim' },
   dalnim: { name: '달님', col: '#b98cff', bust: 'dalnim' },
   spirit: { name: '신령님', col: '#bfe8ff', bust: 'shadow', tint: 'rgba(210,236,255,0.5)', glow: '#bfe8ff' },
-  mole: { name: '땅굴대장', col: '#d8a86a', bust: 'shadow', tint: 'rgba(34,22,16,0.96)', glow: '#d8a86a', small: 0.72 },
+  mole: { name: '땅굴대장', col: '#d8a86a', bust: 'mole', glow: '#d8a86a', upper: { w: 486, top: 91 } }, // 상반신 일러스트 (대화창 위로 올라온 구도)
   thug: { name: '수상한 인물', col: '#c89aa8', bust: 'shadow', tint: 'rgba(30,10,18,0.96)', glow: '#c06a8a' },
   bat: { name: '박쥐 수인', col: '#e0405a', bust: 'shadow', tint: 'rgba(28,4,10,0.97)', glow: '#ff3050' },
   masked: { name: '얼굴을 가린 자', col: '#9a8aa8', bust: 'shadow', tint: 'rgba(8,6,12,1)', glow: '#7a5ac0' },
@@ -267,6 +267,7 @@ class TitleScene {
     this.t += dt;
     this.fill = Math.min(this.ready ? 1 : Assets.progress * 0.95, this.fill + dt * 1.5);
     if (Input.tapCircle(W - 30, 30, 22) || Input.pressed('mute')) { Sfx.toggle(); return; }
+    if (Input.tapCircle(W - 76, 30, 22)) { Sfx.toggleMusic(); return; } // 음악만 끄기
     if (!this.ready || this.fill < 1) return;
     if (Input.tapIn(TITLE_BTN.x, TITLE_BTN.y, TITLE_BTN.w, TITLE_BTN.h) || Input.pressed('confirm')) { Sfx.play('ui'); Flow.start(); }
     else if (Input.tapIn(W - 150, H - 46, 138, 34)) { Sfx.play('ui'); Flow.prologue(); }
@@ -297,6 +298,7 @@ class TitleScene {
       neonButton(c, W - 150, H - 46, 138, 34, '프롤로그 보기', { size: 13 });
     }
     drawMuteButton(c, W - 30, 30);
+    drawMusicButton(c, W - 76, 30);
     c.font = `500 11px ${SANS}`; c.textAlign = 'left'; c.textBaseline = 'middle';
     outlinedText(c, 'TEAM 5 · AI를 활용한 창의적 게임 디자인 · CHAPTER 1 의정부', 12, H - 14, 'rgba(255,240,250,0.8)', 'rgba(0,0,0,0.7)', 3);
   }
@@ -378,6 +380,14 @@ class DialogueScene {
       const sp = SPEAKERS[key], active = !L.narr && L.who === key;
       const bounce = active ? -Math.max(0, 1 - this.lt * 5) * 10 : 0;
       const h = 560 * (sp.small || 1), top = 22 + (560 - h) + bounce + (active ? 0 : 16);
+      if (sp.upper && Assets.bustReady(sp.bust)) { // 상반신만 있는 일러스트: 대화창 바로 위에 고정 배치
+        const im = Assets.busts[sp.bust], w = sp.upper.w * (active ? 1 : 0.97), hh = w * im.naturalHeight / im.naturalWidth;
+        c.save(); c.globalAlpha = active ? 1 : 0.35;
+        if (active && sp.glow) { c.shadowColor = sp.glow; c.shadowBlur = 18; }
+        const ux = Math.min(x, W - w / 2); // 오른쪽 화면 밖으로 나가지 않게
+        c.drawImage(im, ux - w / 2, sp.upper.top + (sp.upper.w - w) * 0.6 + bounce + (active ? 0 : 16), w, hh);
+        c.restore(); continue;
+      }
       drawBust(c, sp.bust, x, top, active ? h : h * 0.97, { alpha: active ? 1 : 0.35, tint: sp.tint, glow: active || sp.tint ? (sp.glow || (STYLES[key] || {}).aura) : null });
     }
     const bx = 34, by = 382, bw = 892, bh = 140;
@@ -721,6 +731,7 @@ const Flow = {
     last = now;
     Input.poll();
     if (Input.pressed('mute') && !(Game.scene instanceof TitleScene)) Sfx.toggle();
+    if (Input.pressed('music')) Sfx.toggleMusic(); // N: 음악만 끄기/켜기 (모든 화면)
     Game.update(dt);
     ctx.setTransform(VIEW.ratio, 0, 0, VIEW.ratio, 0, 0);
     ctx.imageSmoothingQuality = 'high';
