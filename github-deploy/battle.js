@@ -1416,7 +1416,7 @@ class Battle {
     this.tagCd = 0; this.assistCd = 0; this.blockCount = 0; this.beam = null; this.beamTimer = 16; this.forceTagT = 0;
     this.bannerObj = null; this.cine = null; this.locked = false; this.paused = false; this.endT = 0; this.ended = false; this.loser = null;
     this.stats = { time: 0, dmgTaken: 0, assists: 0, ults: 0, tags: 0 };
-    this.flags = {}; this.phase3T = 0; this.resonance = false; this.hintT = 10;
+    this.flags = {}; this.phase3T = 0; this.resonance = false; this.hintT = 0; // 전투 중앙 안내 박스 제거 (요청)
     this.hasYogiTrap = keys.includes('hocheol');
     this.vbtns = [
       // D-pad: ◀ ▶ ▼ only — jumping lives on the single 점프 button (no duplicate ▲)
@@ -2018,17 +2018,6 @@ class Battle {
     c.fillStyle = 'rgba(10,6,16,0.75)'; circle(c, 936, 28, 19); c.fill(); c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 2; c.stroke();
     c.fillStyle = '#fff'; c.fillRect(929, 19, 5, 18); c.fillRect(938, 19, 5, 18);
     drawMusicButton(c, 936, 72);
-    // hint
-    if (this.state === 'fight' && this.hintT > 0) {
-      c.globalAlpha = Math.min(1, this.hintT);
-      neonPanel(c, W / 2 - 240, 296, 480, 50, { r: 8 });
-      c.font = `500 13px ${SANS}`; c.fillStyle = '#f2e2ea'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      const l1 = this.hasYogiTrap ? '최호철의 연기 술법과 심청이의 용기 기술은 간장·막야가 절반을 삼킨다. 주먹·칼·발톱·부채는 정상 타격.' : '간장은 사악한 기운을 태우고, 막야는 요기를 삼킨다. 심청이의 용기 기술(용린참·포효·용신강림)은 절반만 통한다.';
-      const l2 = '교대: ' + (Input.touch ? '좌측 대기 초상화' : 'Q / 좌측 대기 초상화') + ' · 합동기 게이지가 차면 ' + (Input.touch ? '합동기 버튼' : 'O 키') + ' — ' + this.synCfg.name;
-      c.fillText(l1, W / 2, 313);
-      c.fillText(l2, W / 2, 331);
-      c.globalAlpha = 1;
-    }
     if (!Input.touch) {
       c.font = `500 11px ${SANS}`; c.textAlign = 'center'; c.textBaseline = 'middle';
       outlinedText(c, '←→ 이동 · Space/↑ 점프 · ↓+점프 내려가기 · J 공격 · K 스킬 · U 궁극기 · O 합동기 · L/Shift 회피 · Q 교대 · M 소리 · N 음악 · Esc 일시정지', W / 2, H - 10, 'rgba(255,255,255,0.7)', 'rgba(0,0,0,0.6)', 3);
